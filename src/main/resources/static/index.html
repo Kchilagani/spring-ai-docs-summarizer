@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Runbook search</title>
+<style>
+* { box-sizing: border-box }
+body { max-width: 48rem; margin: 8vh auto; padding: 0 1.5rem; font: 1rem/1.6 system-ui,sans-serif; color: #192f31; background: #f7faf9 }
+h1 { font-size: clamp(2rem,6vw,3.5rem); line-height: 1.1 }
+label { display: block; font-weight: 650 }
+input, button { padding: .75rem; font: inherit; border-radius: .35rem }
+input { width: 100%; border: 1px solid #708680; margin: .4rem 0 .8rem }
+button { color: white; background: #185c4d; border: none; cursor: pointer }
+article { margin: 1rem 0; padding: 1.1rem; border-left: .25rem solid #337c68; background: white }
+article h2, article p { margin: .25rem 0 }
+</style>
+<main>
+<h1>Runbook search</h1>
+<p>Find the original instructions for retries, timeouts, and caching in a sample service.</p>
+<form>
+<label for="question">Question</label>
+<input id="question" name="question" required maxlength="500" value="When does the client retry a failed request?">
+<button>Search runbooks</button>
+</form>
+<p id="status" role="status"></p>
+<section id="results" aria-label="Matching passages"></section>
+</main>
+<script type="module">
+const form = document.querySelector('form');
+const results = document.querySelector('#results');
+const status = document.querySelector('#status');
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  results.replaceChildren();
+  const button = form.querySelector('button');
+  button.disabled = true;
+  status.textContent = 'Searching…';
+  try {
+    const response = await fetch('/api/search', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: form.elements.question.value.trim()})
+    });
+    if (!response.ok) throw new Error(response.status === 400 ? 'Enter a question with at least one visible character.' : 'Search failed. Please try again.');
+    const passages = await response.json();
+    status.textContent = passages.length ? 'Matching passages: ' + passages.length : 'No matching passages.';
+    for (const passage of passages) {
+      const article = document.createElement('article');
+      const title = document.createElement('h2');
+      const body = document.createElement('p');
+      title.textContent = passage.documentId;
+      body.textContent = passage.text;
+      article.append(title, body);
+      results.append(article);
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</html>
