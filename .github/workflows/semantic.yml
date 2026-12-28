@@ -1,0 +1,23 @@
+name: MiniLM comparison
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - semantic.py
+      - .github/workflows/semantic.yml
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python -m pip install fastembed==0.7.3
+      - run: python semantic.py
