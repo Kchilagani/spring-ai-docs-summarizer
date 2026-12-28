@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Runbook search | Retrieval lab</title>
+<style>
+*{box-sizing:border-box}body{margin:7vh auto;padding:0 5%;max-width:1100px;background:#f4f6fa;color:#172639;font:17px/1.55 system-ui}
+header,small{font:600 13px monospace;letter-spacing:1px;color:#166356}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.045em;line-height:1.1;margin:24px 0 12px}
+p{margin:10px 0 22px}form,main{display:flex;gap:12px}input,button,article{border:1px solid #ced7e0;border-radius:12px;background:white;padding:14px;font:inherit;color:inherit}
+input,article{flex:1;min-width:0}button{cursor:pointer;font-size:15px;padding:9px 16px}button:hover{border-color:#137568}form button{background:#135e53;color:white}
+nav{margin:12px 0 32px;display:flex;gap:7px;flex-wrap:wrap}article{padding:24px}article+article{background:#e1f4ec;border-color:#b5ddcc}section{border-top:1px solid #bccfcf;margin-top:18px;padding-top:18px}h2{font-size:23px;margin:0}footer{color:#506276;font-size:14px;margin:24px 0} @media(max-width:650px){main,form{flex-direction:column}}
+</style>
+<header>RETRIEVAL LAB &nbsp; / &nbsp; 03 RUNBOOKS</header>
+<h1>Same question, two searches</h1>
+<p>Compare exact words with related concepts. Each result quotes the original runbook.</p>
+<form><input aria-label="Runbook question" required maxlength="500" value="Should I try again after an outage?"><button>Compare</button></form>
+<nav aria-label="Examples"></nav>
+<main aria-live="polite"></main>
+<footer>Offline experiment · Keyword scoring mirrors the Java API for these examples. Concept search uses a small hand-built vocabulary and cosine similarity. It can miss unfamiliar wording. Scores use different units.</footer>
+<script>
+const docs = [
+ ['client-retry','Retry a failed GET request once when the upstream service returns 503.'],
+ ['client-timeout','Cancel the request when the upstream service takes longer than two seconds.'],
+ ['cache-policy','Cache successful responses for sixty seconds. Evict the entry after a configuration change.']
+];
+const stop = new Set('a an and are at do does for how in is of on the to what when which with'.split(' '));
+const words = s => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!stop.has(w)));
+const vocabulary = {
+ retry:/\b(retry|retries|reattempt|try again|send again|repeat)\b/,
+ failure:/\b(503|outage|failed|failure|unavailable)\b/,
+ timeout:/\b(timeout|time out|takes longer|slow|deadline|wait|waiting)\b/,
+ cancel:/\b(cancel|abort|give up|stop waiting)\b/,
+ cache:/\b(cache|cached|caching|stored results|saved responses)\b/,
+ eviction:/\b(evict|invalidate|purge|clear|discard)\b/,
+ configuration:/\b(configuration|settings|config)\b/
+};
+function concepts(text){
+ const normalized=text.toLowerCase().replace(/[^a-z0-9]+/g,' ');
+ return new Set(Object.keys(vocabulary).filter(k=>vocabulary[k].test(normalized)));
+}
+function rank(question,conceptMode=false){
+ const encode=conceptMode?concepts:words;
+ const q=encode(question);
+ return docs.map(([id,text])=>{
+   const d=encode(text);
+   const shared=[...q].filter(w=>d.has(w));
+   const scale=conceptMode?Math.sqrt(q.size*d.size):1;
+   return {id,text,shared,score:scale?shared.length/scale:0};
+ }).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
+}
+</script>
+<script>
+const input=document.querySelector('input'), main=document.querySelector('main');
+function add(parent,tag,text){
+ const el=document.createElement(tag);
+ el.textContent=text;
+ parent.append(el);
+ return el;
+}
+function compare(){
+ main.replaceChildren();
+ if(!input.value.trim()){add(main,'p','Enter a question.');return;}
+ for(const mode of [false,true]){
+  const panel=add(main,'article','');
+  add(panel,'h2',mode?'Concept search':'Keyword search');
+  const results=rank(input.value,mode);
+  if(!results.length)add(panel,'p',mode?'No recognized concepts.':'No shared keywords.');
+  for(const r of results){
+   const item=add(panel,'section','');
+   add(item,'strong',r.id);
+   add(item,'p',r.text);
+   add(item,'small',(mode?'Cosine '+r.score.toFixed(2):'Terms '+r.score)+' · '+r.shared.join(', '));
+  }
+ }
+}
+for(const [title,q] of Object.entries({'Retry':input.value,'Timeout':'Should I abort if it is slow?','Cache':'Invalidate stored results if settings shift','Exact words':'When does the client retry a failed request?','Unrelated':'Rotate signing certificates'})){
+ add(document.querySelector('nav'),'button',title).onclick=()=>{input.value=q;compare()};
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();compare()};
+compare();
+</script></html>
